@@ -1,0 +1,5 @@
+spring:
+  config:
+    import:
+      - classpath:spring.yaml
+      - classpath:gg.yaml

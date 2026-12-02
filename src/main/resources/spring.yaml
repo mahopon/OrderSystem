@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: OrderingSystem
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_DATABASE:ordering_system}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    # driver-class-name is auto-detected from the jdbc:postgresql URL
+  jpa:
+    hibernate:
+      ddl-auto: update
+  session:
+    jdbc:
+      initialize-schema: always
