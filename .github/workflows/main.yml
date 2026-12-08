@@ -4,14 +4,21 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/"
+      - "src/**"
+      - "pom.xml"
+      - "mvnw"
+      - ".mvn/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/main.yml"
+      - ".github/actions/aws-auth/**"
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    name: Lint, test, SonarQube gate, and package
+    name: Lint, test, and SonarQube gate
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -51,34 +58,21 @@ jobs:
           : "${SONAR_PROJECT_KEY:?Set the SONAR_PROJECT_KEY secret}"
           ./mvnw --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
             "-Dsonar.projectKey=$SONAR_PROJECT_KEY" -Dsonar.qualitygate.wait=true
-      - name: Package application
-        run: ./mvnw --batch-mode package -DskipTests
-      - uses: actions/upload-artifact@v7
-        with:
-          name: application
-          path: target/OrderingSystem-*.jar
-          if-no-files-found: error
 
   container:
     name: Build, scan, and push container image
     needs: verify
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: application
-          path: container
       - name: Build container image
         run: |
-          mv container/OrderingSystem-*.jar container/app.jar
-          docker build --tag "ordering-system:$GITHUB_SHA" --file Dockerfile container
+          docker build --tag "ordering-system:$GITHUB_SHA" .
           docker save --output "$RUNNER_TEMP/ordering-system.tar" "ordering-system:$GITHUB_SHA"
       - name: Scan container image with Trivy
         run: |
