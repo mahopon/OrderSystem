@@ -1,5 +1,9 @@
 package com.tcyao.OrderingSystem.catalog.domain;
 
+import com.tcyao.OrderingSystem.catalog.domain.value.ListingName;
+import com.tcyao.OrderingSystem.catalog.domain.value.ListingPrice;
+import com.tcyao.OrderingSystem.catalog.domain.value.ListingStock;
+
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;

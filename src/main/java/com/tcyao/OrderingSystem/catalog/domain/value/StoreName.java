@@ -1,4 +1,4 @@
-package com.tcyao.OrderingSystem.catalog.domain;
+package com.tcyao.OrderingSystem.catalog.domain.value;
 
 import java.util.Objects;
 
