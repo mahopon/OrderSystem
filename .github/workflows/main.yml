@@ -3,22 +3,54 @@ name: Main pipeline
 on:
   push:
     branches: [main]
-    paths:
-      - "src/**"
-      - "pom.xml"
-      - "mvnw"
-      - ".mvn/**"
-      - "Dockerfile"
-      - ".dockerignore"
-      - ".github/workflows/main.yml"
-      - ".github/actions/aws-auth/**"
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
 
 jobs:
+  sonarqube:
+    name: Build and analyze
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Compile Java for analysis
+        run: ./mvnw --batch-mode compile
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - uses: SonarSource/sonarqube-auth-action@v1.2
+        id: auth
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=mahopon
+            -Dsonar.projectKey=mahopon_OrderSystem
+            -Dsonar.sources=src/main
+            -Dsonar.tests=src/test
+            -Dsonar.java.binaries=target/classes
+            -Dsonar.qualitygate.wait=true
+
   verify:
-    name: Lint, test, and SonarQube gate
+    name: Lint and test
+    needs: sonarqube
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -48,16 +80,6 @@ jobs:
           cache: maven
       - name: Run tests
         run: ./mvnw --batch-mode test
-      - name: Enforce SonarQube quality gate
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL || 'https://sonarcloud.io' }}
-          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
-        run: |
-          : "${SONAR_TOKEN:?Set the SONAR_TOKEN secret}"
-          : "${SONAR_PROJECT_KEY:?Set the SONAR_PROJECT_KEY secret}"
-          ./mvnw --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-            "-Dsonar.projectKey=$SONAR_PROJECT_KEY" -Dsonar.qualitygate.wait=true
 
   container:
     name: Build, scan, and push container image
