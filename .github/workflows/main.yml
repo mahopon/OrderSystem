@@ -1,0 +1,109 @@
+name: Main pipeline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, test, SonarQube gate, and package
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: ordering_system
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ordering_system"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Lint source whitespace
+        run: git -c core.whitespace=blank-at-eol,-blank-at-eof,space-before-tab diff --check "$(git hash-object -t tree /dev/null)" HEAD -- src pom.xml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run tests
+        run: ./mvnw --batch-mode test
+      - name: Enforce SonarQube quality gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
+        run: |
+          : "${SONAR_TOKEN:?Set the SONAR_TOKEN secret}"
+          : "${SONAR_PROJECT_KEY:?Set the SONAR_PROJECT_KEY secret}"
+          ./mvnw --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            "-Dsonar.projectKey=$SONAR_PROJECT_KEY" -Dsonar.qualitygate.wait=true
+      - name: Package application
+        run: ./mvnw --batch-mode package -DskipTests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: application
+          path: target/OrderingSystem-*.jar
+          if-no-files-found: error
+
+  container:
+    name: Build, scan, and push container image
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: application
+          path: container
+      - name: Build container image
+        run: |
+          mv container/OrderingSystem-*.jar container/app.jar
+          docker build --tag "ordering-system:$GITHUB_SHA" --file Dockerfile container
+          docker save --output "$RUNNER_TEMP/ordering-system.tar" "ordering-system:$GITHUB_SHA"
+      - name: Scan container image with Trivy
+        run: |
+          docker run --rm --volume "$RUNNER_TEMP/ordering-system.tar:/image.tar:ro" \
+            aquasec/trivy:0.77.0 image --input /image.tar \
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+      - name: Authenticate to AWS with OIDC
+        uses: ./.github/actions/aws-auth
+        with:
+          role-arn: ${{ secrets.ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Push scanned image to ECR
+        shell: bash
+        env:
+          ACCOUNT_ID: ${{ secrets.ACCOUNT_ID }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          : "${ACCOUNT_ID:?Set the ACCOUNT_ID secret}"
+          : "${AWS_REGION:?Set the AWS_REGION secret}"
+          registry="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          repository="$registry/ordering-system"
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "$registry"
+
+          docker tag "ordering-system:$GITHUB_SHA" "$repository:$GITHUB_SHA"
+          docker tag "ordering-system:$GITHUB_SHA" "$repository:latest"
+          docker push "$repository:$GITHUB_SHA"
+          docker push "$repository:latest"
