@@ -1,0 +1,216 @@
+package com.tcyao.OrderingSystem.catalog.adapter.in.web;
+
+import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreRequest;
+import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreResponse;
+import com.tcyao.OrderingSystem.catalog.application.port.in.NewStoreUseCase;
+import com.tcyao.OrderingSystem.identity.dto.UserPrincipal;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class StoreControllerTest {
+
+	private final UUID owner = UUID.randomUUID();
+	private final NewStoreUseCase newStore = mock(NewStoreUseCase.class);
+	private final StoreController controller = new StoreController(newStore);
+	private final Authentication auth = mock(Authentication.class);
+
+	@BeforeEach
+	void authenticateOwner() {
+		UserPrincipal principal = mock(UserPrincipal.class);
+		when(principal.getId()).thenReturn(owner);
+		when(auth.getPrincipal()).thenReturn(principal);
+	}
+
+	@Test
+	void returnsOk() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+		UUID storeId = UUID.randomUUID();
+		when(newStore.newStore(owner, request.name())).thenReturn(storeId);
+
+		// Act
+		ResponseEntity<NewStoreResponse> response = controller.createStore(auth, request);
+
+		// Assert
+		assertEquals(HttpStatus.OK, response.getStatusCode());
+	}
+
+	@Test
+	void returnsNewStoreId() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+		UUID storeId = UUID.randomUUID();
+		when(newStore.newStore(owner, request.name())).thenReturn(storeId);
+
+		// Act
+		ResponseEntity<NewStoreResponse> response = controller.createStore(auth, request);
+
+		// Assert
+		assertEquals(storeId, response.getBody().storeId());
+	}
+
+	@Test
+	void passesAuthenticatedOwnerToUseCase() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+
+		// Act
+		controller.createStore(auth, request);
+
+		// Assert
+		verify(newStore).newStore(eq(owner), any());
+	}
+
+	@Test
+	void passesRequestedNameToUseCase() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+
+		// Act
+		controller.createStore(auth, request);
+
+		// Assert
+		verify(newStore).newStore(any(), eq(request.name()));
+	}
+
+	@Test
+	void passesNullNameToUseCaseWhenInvokedDirectly() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest(null);
+
+		// Act
+		controller.createStore(auth, request);
+
+		// Assert
+		verify(newStore).newStore(any(), isNull());
+	}
+
+	@Test
+	void rejectsNullAuthentication() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+
+		// Act
+		Executable action = () -> controller.createStore(null, request);
+
+		// Assert
+		assertThrows(NullPointerException.class, action);
+	}
+
+	@Test
+	void rejectsNullPrincipal() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+		when(auth.getPrincipal()).thenReturn(null);
+
+		// Act
+		Executable action = () -> controller.createStore(auth, request);
+
+		// Assert
+		assertThrows(NullPointerException.class, action);
+	}
+
+	@Test
+	void rejectsUnexpectedPrincipalType() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+		when(auth.getPrincipal()).thenReturn("anonymous");
+
+		// Act
+		Executable action = () -> controller.createStore(auth, request);
+
+		// Assert
+		assertThrows(ClassCastException.class, action);
+	}
+
+	@Test
+	void rejectsNullRequest() {
+		// Arrange
+		NewStoreRequest request = null;
+
+		// Act
+		Executable action = () -> controller.createStore(auth, request);
+
+		// Assert
+		assertThrows(NullPointerException.class, action);
+	}
+
+	@Test
+	void propagatesUseCaseFailure() {
+		// Arrange
+		NewStoreRequest request = new NewStoreRequest("Catalog Store");
+		when(newStore.newStore(owner, request.name())).thenThrow(new IllegalArgumentException("Invalid store"));
+
+		// Act
+		Executable action = () -> controller.createStore(auth, request);
+
+		// Assert
+		assertThrows(IllegalArgumentException.class, action);
+	}
+
+	@Test
+	void rejectsHttpRequestWithNullName() throws Exception {
+		// Arrange
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store").principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"name":null}
+						"""));
+
+		// Assert
+		result.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void rejectsHttpRequestWithBlankName() throws Exception {
+		// Arrange
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store").principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"name":" "}
+						"""));
+
+		// Assert
+		result.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void rejectsHttpRequestWithMissingName() throws Exception {
+		// Arrange
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store").principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{}
+						"""));
+
+		// Assert
+		result.andExpect(status().isBadRequest());
+	}
+}
