@@ -7,6 +7,9 @@ RUN ./mvnw --batch-mode package -DskipTests \
 	&& cp target/OrderingSystem-*.jar /build/app.jar
 
 FROM eclipse-temurin:25-jre-noble AS runtime
+RUN apt-get update \
+	&& apt-get upgrade -y \
+	&& rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 app \
 	&& useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
