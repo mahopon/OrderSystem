@@ -2,6 +2,7 @@ package com.tcyao.OrderingSystem.catalog.domain;
 
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreName;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Getter
+@AllArgsConstructor
 public class Store {
     private final UUID id;
     private UUID owner;

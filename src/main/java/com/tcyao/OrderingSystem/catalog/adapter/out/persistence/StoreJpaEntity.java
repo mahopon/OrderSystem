@@ -2,8 +2,11 @@ package com.tcyao.OrderingSystem.catalog.adapter.out.persistence;
 
 import com.tcyao.OrderingSystem.catalog.domain.Store;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
+import com.tcyao.OrderingSystem.identity.entity.User;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -25,10 +28,15 @@ public class StoreJpaEntity {
     private Instant createdAt;
     private Instant modifiedAt;
 
-    public static StoreJpaEntity of(Store store) {
+    @ManyToOne
+    @JoinColumn(name = "owner_id")
+    private User owner;
+
+    public static StoreJpaEntity of(Store store, User owner) {
         return builder()
                 .id(store.getId())
                 .name(store.getName().name())
+                .owner(owner)
                 .status(store.getStatus())
                 .createdAt(store.getCreatedAt())
                 .modifiedAt(store.getModifiedAt())
