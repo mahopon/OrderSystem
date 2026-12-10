@@ -2,7 +2,9 @@ package com.tcyao.OrderingSystem.catalog.adapter.in.web;
 
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreRequest;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreResponse;
+import com.tcyao.OrderingSystem.catalog.application.port.in.ActivateStoreUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.NewStoreUseCase;
+import com.tcyao.OrderingSystem.catalog.application.port.in.TransferStoreOwnershipUseCase;
 import com.tcyao.OrderingSystem.identity.dto.UserPrincipal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -22,17 +24,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class StoreControllerTest {
 
 	private final UUID owner = UUID.randomUUID();
 	private final NewStoreUseCase newStore = mock(NewStoreUseCase.class);
-	private final StoreController controller = new StoreController(newStore);
+	private final ActivateStoreUseCase activateStore = mock(ActivateStoreUseCase.class);
+	private final TransferStoreOwnershipUseCase transferStore = mock(TransferStoreOwnershipUseCase.class);
+	private final StoreController controller = new StoreController(newStore, activateStore, transferStore);
 	private final Authentication auth = mock(Authentication.class);
 
 	@BeforeEach
@@ -212,5 +219,59 @@ class StoreControllerTest {
 
 		// Assert
 		result.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void activatesStoreWithoutRequestBody() throws Exception {
+		UUID storeId = UUID.randomUUID();
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		mvc.perform(post("/store/{storeId}/activate", storeId).principal(auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.storeId").value(storeId.toString()))
+				.andExpect(jsonPath("$.status").value("ACTIVE"));
+
+		verify(activateStore).activateStore(storeId, owner);
+	}
+
+	@Test
+	void transfersStoreToRequestedOwner() throws Exception {
+		UUID storeId = UUID.randomUUID();
+		UUID newOwnerId = UUID.randomUUID();
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		mvc.perform(post("/store/{storeId}/transfer-ownership", storeId).principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"newOwnerId":"%s"}
+						""".formatted(newOwnerId)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.storeId").value(storeId.toString()))
+				.andExpect(jsonPath("$.newOwnerId").value(newOwnerId.toString()));
+
+		verify(transferStore).transferStore(storeId, owner, newOwnerId);
+	}
+
+	@Test
+	void rejectsTransferWithoutNewOwner() throws Exception {
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		mvc.perform(post("/store/{storeId}/transfer-ownership", UUID.randomUUID()).principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(status().isBadRequest());
+
+		verifyNoInteractions(transferStore);
+	}
+
+	@Test
+	void returnsForbiddenWhenActivationIsDenied() throws Exception {
+		UUID storeId = UUID.randomUUID();
+		doThrow(new SecurityException("Unauthorized to activate this store")).when(activateStore)
+				.activateStore(storeId, owner);
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new StoreControllerAdvice()).build();
+
+		mvc.perform(post("/store/{storeId}/activate", storeId).principal(auth))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.detail").value("Unauthorized to activate this store"));
 	}
 }

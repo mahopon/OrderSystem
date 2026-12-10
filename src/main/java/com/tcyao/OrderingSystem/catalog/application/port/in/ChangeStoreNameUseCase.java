@@ -6,5 +6,5 @@ public interface ChangeStoreNameUseCase {
     /*
 
      */
-    void changeStoreName(UUID id, UUID owner, String newName);
+	void changeStoreName(UUID storeId, UUID actorId, String newName);
 }
