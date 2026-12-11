@@ -8,6 +8,7 @@ import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,7 +28,7 @@ public class ModifyStoreServiceTest {
 			Store store = new Store(owner, new StoreName("Initial Store Name"), StoreStatus.INACTIVE);
 			LoadStorePort loadStore = mock(LoadStorePort.class);
 			SaveStorePort saveStore = mock(SaveStorePort.class);
-			when(loadStore.loadStore(store.getId())).thenReturn(store);
+			when(loadStore.loadStoreForUpdate(store.getId())).thenReturn(store);
 
 			ModifyStoreService service = new ModifyStoreService(loadStore, saveStore);
 
@@ -44,12 +45,12 @@ public class ModifyStoreServiceTest {
 			Store store = new Store(owner, new StoreName("Initial Store Name"), StoreStatus.INACTIVE);
 			LoadStorePort loadStore = mock(LoadStorePort.class);
 			SaveStorePort saveStore = mock(SaveStorePort.class);
-			when(loadStore.loadStore(store.getId())).thenReturn(store);
+			when(loadStore.loadStoreForUpdate(store.getId())).thenReturn(store);
 
 			ModifyStoreService service = new ModifyStoreService(loadStore, saveStore);
 
 
-			assertThrows(SecurityException.class, () -> service.changeStoreName(store.getId(), otherOwner, "short"));
+			assertThrows(AccessDeniedException.class, () -> service.changeStoreName(store.getId(), otherOwner, "short"));
 			verifyNoInteractions(saveStore);
 		}
 	}
@@ -65,7 +66,7 @@ public class ModifyStoreServiceTest {
 
 		@BeforeEach
 		void setUp() {
-			when(loadStore.loadStore(store.getId())).thenReturn(store);
+			when(loadStore.loadStoreForUpdate(store.getId())).thenReturn(store);
 		}
 
 		@Test
@@ -78,7 +79,7 @@ public class ModifyStoreServiceTest {
 
 		@Test
 		void nonOwnerCannotActivateStore() {
-			assertThrows(SecurityException.class, () -> service.activateStore(store.getId(), otherUser));
+			assertThrows(AccessDeniedException.class, () -> service.activateStore(store.getId(), otherUser));
 
 			assertEquals(StoreStatus.INACTIVE, store.getStatus());
 			verifyNoInteractions(saveStore);
@@ -94,7 +95,7 @@ public class ModifyStoreServiceTest {
 
 		@Test
 		void nonOwnerCannotTransferStore() {
-			assertThrows(SecurityException.class, () -> service.transferStore(store.getId(), otherUser, otherUser));
+			assertThrows(AccessDeniedException.class, () -> service.transferStore(store.getId(), otherUser, otherUser));
 
 			assertEquals(owner, store.getOwner());
 			verifyNoInteractions(saveStore);

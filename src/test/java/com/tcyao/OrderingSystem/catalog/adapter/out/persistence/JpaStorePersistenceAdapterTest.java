@@ -38,6 +38,20 @@ class JpaStorePersistenceAdapterTest {
 	}
 
 	@Test
+	void loadStoreForUpdateUsesLockingQuery() {
+		// Arrange
+		StoreJpaEntity entity = entityWithNameAndOwner("Catalog Store", owner);
+		when(repo.findForUpdateById(entity.getId())).thenReturn(Optional.of(entity));
+
+		// Act
+		Store store = adapter.loadStoreForUpdate(entity.getId());
+
+		// Assert
+		assertEquals(entity.getId(), store.getId());
+		assertEquals(owner.getId(), store.getOwner());
+	}
+
+	@Test
 	void loadStoreRestoresId() {
 		// Arrange
 		StoreJpaEntity entity = entityWithNameAndOwner("Catalog Store", owner);
@@ -164,7 +178,20 @@ class JpaStorePersistenceAdapterTest {
 		Executable action = () -> adapter.loadStore(id);
 
 		// Assert
-		assertThrows(NoSuchElementException.class, action);
+		assertEquals("Store not found", assertThrows(NoSuchElementException.class, action).getMessage());
+	}
+
+	@Test
+	void loadStoreForUpdateThrowsWhenMissing() {
+		// Arrange
+		UUID id = UUID.randomUUID();
+		when(repo.findForUpdateById(id)).thenReturn(Optional.empty());
+
+		// Act
+		Executable action = () -> adapter.loadStoreForUpdate(id);
+
+		// Assert
+		assertEquals("Store not found", assertThrows(NoSuchElementException.class, action).getMessage());
 	}
 
 	@Test

@@ -8,8 +8,10 @@ import com.tcyao.OrderingSystem.identity.entity.User;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.NoSuchElementException;
 import java.util.UUID;
 
 @Repository
@@ -27,15 +29,22 @@ public class JpaStorePersistenceAdapter implements SaveStorePort, LoadStorePort 
         return entity.getId();
     }
 
-    @Transactional(readOnly = true)
-    @Override
-    public Store loadStore(UUID id) {
-        StoreJpaEntity entity = repo.findById(id).orElseThrow();
-        return new Store(entity.getId(),
-                                entity.getOwner().getId(),
-                                new StoreName(entity.getName()),
-                                entity.getStatus(),
-                                entity.getCreatedAt(),
-                                entity.getModifiedAt());
-    }
+	@Transactional(readOnly = true)
+	@Override
+	public Store loadStore(UUID id) {
+		return toDomain(repo.findById(id)
+				.orElseThrow(() -> new NoSuchElementException("Store not found")));
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	@Override
+	public Store loadStoreForUpdate(UUID id) {
+		return toDomain(repo.findForUpdateById(id)
+				.orElseThrow(() -> new NoSuchElementException("Store not found")));
+	}
+
+	private Store toDomain(StoreJpaEntity entity) {
+		return new Store(entity.getId(), entity.getOwner().getId(), new StoreName(entity.getName()),
+				entity.getStatus(), entity.getCreatedAt(), entity.getModifiedAt());
+	}
 }

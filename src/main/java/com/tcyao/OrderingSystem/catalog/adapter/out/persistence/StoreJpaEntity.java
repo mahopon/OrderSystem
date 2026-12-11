@@ -3,10 +3,7 @@ package com.tcyao.OrderingSystem.catalog.adapter.out.persistence;
 import com.tcyao.OrderingSystem.catalog.domain.Store;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
 import com.tcyao.OrderingSystem.identity.entity.User;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,13 +20,17 @@ import java.util.UUID;
 public class StoreJpaEntity {
     @Id
     private UUID id;
+    @Column(nullable = false)
     private String name;
+    @Column(nullable = false)
     private StoreStatus status;
+    @Column(nullable = false)
     private Instant createdAt;
+    @Column(nullable = false)
     private Instant modifiedAt;
 
-    @ManyToOne
-    @JoinColumn(name = "owner_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false)
     private User owner;
 
     public static StoreJpaEntity of(Store store, User owner) {

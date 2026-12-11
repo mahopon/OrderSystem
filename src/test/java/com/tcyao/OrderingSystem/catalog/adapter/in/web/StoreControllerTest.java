@@ -5,6 +5,7 @@ import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreResponse;
 import com.tcyao.OrderingSystem.catalog.application.port.in.ActivateStoreUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.NewStoreUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.TransferStoreOwnershipUseCase;
+import com.tcyao.OrderingSystem.catalog.domain.StoreAlreadyActiveException;
 import com.tcyao.OrderingSystem.identity.dto.UserPrincipal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -12,11 +13,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -265,7 +268,7 @@ class StoreControllerTest {
 	@Test
 	void returnsForbiddenWhenActivationIsDenied() throws Exception {
 		UUID storeId = UUID.randomUUID();
-		doThrow(new SecurityException("Unauthorized to activate this store")).when(activateStore)
+		doThrow(new AccessDeniedException("Unauthorized to activate this store")).when(activateStore)
 				.activateStore(storeId, owner);
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
 				.setControllerAdvice(new StoreControllerAdvice()).build();
@@ -273,5 +276,54 @@ class StoreControllerTest {
 		mvc.perform(post("/store/{storeId}/activate", storeId).principal(auth))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.detail").value("Unauthorized to activate this store"));
+	}
+
+	@Test
+	void returnsBadRequestForShortStoreName() throws Exception {
+		// Arrange
+		when(newStore.newStore(owner, "Short"))
+				.thenThrow(new IllegalArgumentException("Store name must be 10 characters or more"));
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new StoreControllerAdvice()).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store").principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Short\"}"));
+
+		// Assert
+		result.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detail").value("Store name must be 10 characters or more"));
+	}
+
+	@Test
+	void returnsNotFoundWhenStoreIsMissing() throws Exception {
+		// Arrange
+		UUID storeId = UUID.randomUUID();
+		doThrow(new NoSuchElementException()).when(activateStore).activateStore(storeId, owner);
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new StoreControllerAdvice()).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store/{storeId}/activate", storeId).principal(auth));
+
+		// Assert
+		result.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.detail").value("Store not found"));
+	}
+
+	@Test
+	void returnsConflictWhenStoreIsAlreadyActive() throws Exception {
+		// Arrange
+		UUID storeId = UUID.randomUUID();
+		doThrow(new StoreAlreadyActiveException()).when(activateStore).activateStore(storeId, owner);
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new StoreControllerAdvice()).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store/{storeId}/activate", storeId).principal(auth));
+
+		// Assert
+		result.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.detail").value("Store is already activated"));
 	}
 }

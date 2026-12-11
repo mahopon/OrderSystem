@@ -8,11 +8,14 @@ import com.tcyao.OrderingSystem.catalog.application.port.out.SaveStorePort;
 import com.tcyao.OrderingSystem.catalog.domain.Store;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreName;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
 @RequiredArgsConstructor
+@Transactional
 @Service
 public class ModifyStoreService implements ChangeStoreNameUseCase, ActivateStoreUseCase, TransferStoreOwnershipUseCase {
 
@@ -21,8 +24,8 @@ public class ModifyStoreService implements ChangeStoreNameUseCase, ActivateStore
 
 	@Override
 	public void changeStoreName(UUID storeId, UUID actorId, String newName) {
-		Store store = loadStore.loadStore(storeId);
-		if (!store.getOwner().equals(actorId)) throw new SecurityException("Unauthorized to change this store's name");
+		Store store = loadStore.loadStoreForUpdate(storeId);
+		if (!store.getOwner().equals(actorId)) throw new AccessDeniedException("Unauthorized to change this store's name");
 		StoreName name = new StoreName(newName);
 		store.changeName(name);
 		saveStore.saveStore(store);
@@ -30,16 +33,16 @@ public class ModifyStoreService implements ChangeStoreNameUseCase, ActivateStore
 
 	@Override
 	public void activateStore(UUID storeId, UUID actorId) {
-		Store store = loadStore.loadStore(storeId);
-		if (!store.getOwner().equals(actorId)) throw new SecurityException("Unauthorized to activate this store");
+		Store store = loadStore.loadStoreForUpdate(storeId);
+		if (!store.getOwner().equals(actorId)) throw new AccessDeniedException("Unauthorized to activate this store");
 		store.activateStore();
 		saveStore.saveStore(store);
 	}
 
 	@Override
 	public void transferStore(UUID storeId, UUID actorId, UUID newOwnerId) {
-		Store store = loadStore.loadStore(storeId);
-		if (!store.getOwner().equals(actorId)) throw new SecurityException("Unauthorized to transfer this store");
+		Store store = loadStore.loadStoreForUpdate(storeId);
+		if (!store.getOwner().equals(actorId)) throw new AccessDeniedException("Unauthorized to transfer this store");
 		store.transferOwnership(newOwnerId);
 		saveStore.saveStore(store);
 	}

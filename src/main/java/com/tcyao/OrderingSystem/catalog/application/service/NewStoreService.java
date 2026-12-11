@@ -7,6 +7,7 @@ import com.tcyao.OrderingSystem.catalog.domain.value.StoreName;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ public class NewStoreService implements NewStoreUseCase {
 
     private final SaveStorePort saveStorePort;
 
+    @Transactional
     @Override
     public UUID newStore(UUID owner, String storeName) {
         StoreName name = new StoreName(storeName);

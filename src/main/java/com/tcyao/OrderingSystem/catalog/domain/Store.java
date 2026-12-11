@@ -34,7 +34,7 @@ public class Store {
     }
 
     public void activateStore() {
-        if (status == StoreStatus.ACTIVE) throw new IllegalStateException("Store is already activated");
+        if (status == StoreStatus.ACTIVE) throw new StoreAlreadyActiveException();
         this.status = StoreStatus.ACTIVE;
         this.modifiedAt = Instant.now();
     }
