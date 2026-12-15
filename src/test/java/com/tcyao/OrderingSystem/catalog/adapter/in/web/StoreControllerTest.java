@@ -3,13 +3,19 @@ package com.tcyao.OrderingSystem.catalog.adapter.in.web;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreRequest;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreResponse;
 import com.tcyao.OrderingSystem.catalog.application.port.in.ActivateStoreUseCase;
+import com.tcyao.OrderingSystem.catalog.application.port.in.ListStoresByOwnerUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.NewStoreUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.TransferStoreOwnershipUseCase;
+import com.tcyao.OrderingSystem.catalog.domain.Store;
 import com.tcyao.OrderingSystem.catalog.domain.StoreAlreadyActiveException;
+import com.tcyao.OrderingSystem.catalog.domain.value.StoreName;
+import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
 import com.tcyao.OrderingSystem.identity.dto.UserPrincipal;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.sql.SQLException;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -32,6 +40,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,7 +51,8 @@ class StoreControllerTest {
 	private final NewStoreUseCase newStore = mock(NewStoreUseCase.class);
 	private final ActivateStoreUseCase activateStore = mock(ActivateStoreUseCase.class);
 	private final TransferStoreOwnershipUseCase transferStore = mock(TransferStoreOwnershipUseCase.class);
-	private final StoreController controller = new StoreController(newStore, activateStore, transferStore);
+	private final ListStoresByOwnerUseCase listStoresByOwner = mock(ListStoresByOwnerUseCase.class);
+	private final StoreController controller = new StoreController(newStore, activateStore, transferStore, listStoresByOwner);
 	private final Authentication auth = mock(Authentication.class);
 
 	@BeforeEach
@@ -325,5 +335,56 @@ class StoreControllerTest {
 		// Assert
 		result.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.detail").value("Store is already activated"));
+	}
+
+	@Test
+	void listsStoresForAuthenticatedOwner() throws Exception {
+		// Arrange
+		Store store = new Store(owner, new StoreName("Catalog Store"), StoreStatus.ACTIVE);
+		when(listStoresByOwner.list(owner)).thenReturn(List.of(store));
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		// Act
+		ResultActions result = mvc.perform(get("/store").principal(auth));
+
+		// Assert
+		result.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].storeId").value(store.getId().toString()))
+				.andExpect(jsonPath("$[0].name").value("Catalog Store"))
+				.andExpect(jsonPath("$[0].status").value("ACTIVE"));
+		verify(listStoresByOwner).list(owner);
+	}
+
+	@Test
+	void returnsEmptyListWhenOwnerHasNoStores() throws Exception {
+		// Arrange
+		when(listStoresByOwner.list(owner)).thenReturn(List.of());
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		// Act
+		ResultActions result = mvc.perform(get("/store").principal(auth));
+
+		// Assert
+		result.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void returnsConflictWhenStoreNameAlreadyExists() throws Exception {
+		// Arrange
+		ConstraintViolationException violation = new ConstraintViolationException(
+				"Duplicate store name", new SQLException("Duplicate key", "23505"), "uk_store_name");
+		when(newStore.newStore(owner, "Catalog Store"))
+				.thenThrow(new DataIntegrityViolationException("Store insert failed", violation));
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new StoreControllerAdvice()).build();
+
+		// Act
+		ResultActions result = mvc.perform(post("/store").principal(auth)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Catalog Store\"}"));
+
+		// Assert
+		result.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.detail").value("A store with that name already exists"));
 	}
 }

@@ -17,6 +17,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
+@Table(uniqueConstraints = @UniqueConstraint(name = "uk_store_name", columnNames = "name"))
 public class StoreJpaEntity {
     @Id
     private UUID id;

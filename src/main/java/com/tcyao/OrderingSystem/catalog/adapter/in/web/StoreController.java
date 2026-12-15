@@ -4,9 +4,11 @@ import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.ActivateStoreRequest;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.ActivateStoreResponse;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreRequest;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.NewStoreResponse;
+import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.StoreSummaryResponse;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.TransferStoreOwnershipRequest;
 import com.tcyao.OrderingSystem.catalog.adapter.in.web.dto.TransferStoreOwnershipResponse;
 import com.tcyao.OrderingSystem.catalog.application.port.in.ActivateStoreUseCase;
+import com.tcyao.OrderingSystem.catalog.application.port.in.ListStoresByOwnerUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.NewStoreUseCase;
 import com.tcyao.OrderingSystem.catalog.application.port.in.TransferStoreOwnershipUseCase;
 import com.tcyao.OrderingSystem.catalog.domain.value.StoreStatus;
@@ -15,12 +17,14 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -30,6 +34,16 @@ public class StoreController {
     private final NewStoreUseCase newStore;
     private final ActivateStoreUseCase activateStore;
 	private final TransferStoreOwnershipUseCase transferStoreOwnership;
+	private final ListStoresByOwnerUseCase listStoresByOwner;
+
+	@GetMapping
+	public ResponseEntity<List<StoreSummaryResponse>> listMyStores(Authentication auth) {
+		UUID ownerId = ((UserPrincipal) auth.getPrincipal()).getId();
+		List<StoreSummaryResponse> stores = listStoresByOwner.list(ownerId).stream()
+				.map(store -> new StoreSummaryResponse(store.getId(), store.getName().name(), store.getStatus()))
+				.toList();
+		return ResponseEntity.ok(stores);
+	}
 
     @PostMapping("")
     public ResponseEntity<NewStoreResponse> createStore(Authentication auth, @Valid @RequestBody NewStoreRequest req) {

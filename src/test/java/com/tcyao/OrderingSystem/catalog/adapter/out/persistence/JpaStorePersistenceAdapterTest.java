@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -311,6 +312,46 @@ class JpaStorePersistenceAdapterTest {
 
 		// Assert
 		assertThrows(DataAccessResourceFailureException.class, action);
+	}
+
+	@Test
+	void loadsAllStoresForOwner() {
+		// Arrange
+		StoreJpaEntity first = entityWithNameAndOwner("First Store", owner);
+		StoreJpaEntity second = entityWithNameAndOwner("Second Store", owner);
+		when(repo.findAllByOwner_Id(owner.getId())).thenReturn(List.of(first, second));
+
+		// Act
+		List<Store> result = adapter.loadStoresByOwnerId(owner.getId());
+
+		// Assert
+		assertEquals(List.of(first.getId(), second.getId()), result.stream().map(Store::getId).toList());
+		assertEquals(List.of("First Store", "Second Store"), result.stream().map(store -> store.getName().name()).toList());
+	}
+
+	@Test
+	void returnsEmptyListWhenNoStoresMatchOwner() {
+		// Arrange
+		when(repo.findAllByOwner_Id(owner.getId())).thenReturn(List.of());
+
+		// Act
+		List<Store> result = adapter.loadStoresByOwnerId(owner.getId());
+
+		// Assert
+		assertEquals(List.of(), result);
+	}
+
+	@Test
+	void propagatesOwnerLookupFailure() {
+		// Arrange
+		DataAccessResourceFailureException failure = new DataAccessResourceFailureException("Lookup failed");
+		when(repo.findAllByOwner_Id(owner.getId())).thenThrow(failure);
+
+		// Act
+		Executable action = () -> adapter.loadStoresByOwnerId(owner.getId());
+
+		// Assert
+		assertSame(failure, assertThrows(DataAccessResourceFailureException.class, action));
 	}
 
 	private StoreJpaEntity entityWithNameAndOwner(String name, User entityOwner) {

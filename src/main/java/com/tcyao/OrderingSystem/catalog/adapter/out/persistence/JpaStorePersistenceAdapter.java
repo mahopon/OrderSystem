@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -41,6 +42,15 @@ public class JpaStorePersistenceAdapter implements SaveStorePort, LoadStorePort 
 	public Store loadStoreForUpdate(UUID id) {
 		return toDomain(repo.findForUpdateById(id)
 				.orElseThrow(() -> new NoSuchElementException("Store not found")));
+	}
+
+	@Transactional(readOnly = true)
+	@Override
+	public List<Store> loadStoresByOwnerId(UUID ownerId) {
+		return repo.findAllByOwner_Id(ownerId)
+				.stream()
+				.map(this::toDomain)
+				.toList();
 	}
 
 	private Store toDomain(StoreJpaEntity entity) {

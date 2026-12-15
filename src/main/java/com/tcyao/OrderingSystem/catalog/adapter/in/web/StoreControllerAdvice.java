@@ -1,6 +1,8 @@
 package com.tcyao.OrderingSystem.catalog.adapter.in.web;
 
 import com.tcyao.OrderingSystem.catalog.domain.StoreAlreadyActiveException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,5 +31,17 @@ public class StoreControllerAdvice {
 	@ExceptionHandler(StoreAlreadyActiveException.class)
 	public ProblemDetail handleAlreadyActiveStore(StoreAlreadyActiveException exception) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+	}
+
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	public ProblemDetail handleStoreConstraintViolation(DataIntegrityViolationException exception) {
+		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ConstraintViolationException violation
+					&& "uk_store_name".equals(violation.getConstraintName())) {
+				return ProblemDetail.forStatusAndDetail(
+						HttpStatus.CONFLICT, "A store with that name already exists");
+			}
+		}
+		throw exception;
 	}
 }
