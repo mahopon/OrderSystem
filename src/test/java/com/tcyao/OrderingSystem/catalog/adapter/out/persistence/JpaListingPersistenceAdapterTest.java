@@ -10,6 +10,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,49 @@ class JpaListingPersistenceAdapterTest {
 
 		// Assert
 		assertListingFields(result);
+	}
+
+	@Test
+	void loadsListingsForStoreWithTheirOriginalFields() {
+		// Arrange
+		Listing anotherListing = new Listing(storeId, new ListingName("Another Listing"),
+				new ListingStock(0), new ListingPrice(250));
+		when(repo.findAllByStore_Id(storeId)).thenReturn(
+				List.of(ListingJpaEntity.of(listing, store), ListingJpaEntity.of(anotherListing, store)));
+
+		// Act
+		List<Listing> result = adapter.loadListingsByStoreId(storeId);
+
+		// Assert
+		assertEquals(2, result.size());
+		assertListingFields(result.get(0));
+		assertEquals(anotherListing.getId(), result.get(1).getId());
+		assertEquals(storeId, result.get(1).getStoreId());
+	}
+
+	@Test
+	void returnsEmptyListWhenStoreHasNoListings() {
+		// Arrange
+		when(repo.findAllByStore_Id(storeId)).thenReturn(List.of());
+
+		// Act
+		List<Listing> result = adapter.loadListingsByStoreId(storeId);
+
+		// Assert
+		assertTrue(result.isEmpty());
+	}
+
+	@Test
+	void propagatesStoreListingsLookupFailure() {
+		// Arrange
+		IllegalStateException failure = new IllegalStateException("Database unavailable");
+		when(repo.findAllByStore_Id(storeId)).thenThrow(failure);
+
+		// Act
+		Executable action = () -> adapter.loadListingsByStoreId(storeId);
+
+		// Assert
+		assertSame(failure, assertThrows(IllegalStateException.class, action));
 	}
 
 	@Test

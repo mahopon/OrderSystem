@@ -4,6 +4,7 @@ import com.tcyao.OrderingSystem.catalog.application.port.out.LoadListingPort;
 import com.tcyao.OrderingSystem.catalog.application.port.out.LoadStorePort;
 import com.tcyao.OrderingSystem.catalog.application.port.out.SaveListingPort;
 import com.tcyao.OrderingSystem.catalog.application.service.CreateListingService;
+import com.tcyao.OrderingSystem.catalog.application.service.ListListingService;
 import com.tcyao.OrderingSystem.catalog.application.service.ModifyListingService;
 import com.tcyao.OrderingSystem.catalog.domain.Listing;
 import com.tcyao.OrderingSystem.catalog.domain.Store;
@@ -22,13 +23,16 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,8 +56,53 @@ class ListingControllerTest {
 		when(loadListing.loadListingForUpdate(listing.getId())).thenReturn(listing);
 		ModifyListingService modify = new ModifyListingService(loadListing, loadStore, saveListing);
 		ListingController controller = new ListingController(new CreateListingService(loadStore, saveListing),
-				modify, modify, modify);
+				modify, modify, modify, new ListListingService(loadListing));
 		mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new ListingControllerAdvice()).build();
+	}
+
+	@Test
+	void returnsListingsForStore() throws Exception {
+		// Arrange
+		when(loadListing.loadListingsByStoreId(store.getId())).thenReturn(List.of(listing));
+		MockHttpServletRequestBuilder request = get("/store/{storeId}/listing", store.getId()).principal(auth);
+
+		// Act
+		ResultActions result = mvc.perform(request);
+
+		// Assert
+		result.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].listingId").value(listing.getId().toString()))
+				.andExpect(jsonPath("$[0].storeId").value(store.getId().toString()))
+				.andExpect(jsonPath("$[0].name").value("Catalog Listing"))
+				.andExpect(jsonPath("$[0].stock").value(5))
+				.andExpect(jsonPath("$[0].priceInCents").value(125));
+	}
+
+	@Test
+	void returnsEmptyArrayWhenStoreHasNoListings() throws Exception {
+		// Arrange
+		when(loadListing.loadListingsByStoreId(store.getId())).thenReturn(List.of());
+		MockHttpServletRequestBuilder request = get("/store/{storeId}/listing", store.getId()).principal(auth);
+
+		// Act
+		ResultActions result = mvc.perform(request);
+
+		// Assert
+		result.andExpect(status().isOk()).andExpect(content().json("[]"));
+	}
+
+	@Test
+	void rejectsMalformedStoreIdWhenListing() throws Exception {
+		// Arrange
+		MockHttpServletRequestBuilder request = get("/store/{storeId}/listing", "invalid").principal(auth);
+
+		// Act
+		ResultActions result = mvc.perform(request);
+
+		// Assert
+		result.andExpect(status().isBadRequest());
+		verifyNoInteractions(loadListing);
 	}
 
 	@Test
