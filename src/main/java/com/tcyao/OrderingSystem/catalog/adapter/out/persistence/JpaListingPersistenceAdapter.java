@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -31,5 +32,13 @@ public class JpaListingPersistenceAdapter implements LoadListingPort, SaveListin
 		return repo.findByIdForUpdate(id)
 				.orElseThrow(() -> new NoSuchElementException("Listing not found"))
 				.toDomain();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<Listing> loadListingsByStoreId(UUID storeId) {
+		return repo.findAllByStore_Id(storeId).stream()
+				.map(ListingJpaEntity::toDomain)
+				.toList();
 	}
 }
