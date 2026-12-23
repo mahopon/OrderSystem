@@ -3,3 +3,4 @@ spring:
     import:
       - classpath:spring.yaml
       - classpath:gg.yaml
+      - classpath:hikaripool.yaml
