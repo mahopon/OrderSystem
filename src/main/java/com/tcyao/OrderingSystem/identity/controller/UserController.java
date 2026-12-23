@@ -11,6 +11,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/user")
 @AllArgsConstructor
 public class UserController {
+	private static final SessionAuthenticationStrategy SESSION_AUTHENTICATION_STRATEGY = new ChangeSessionIdAuthenticationStrategy();
+
     private final UserService userService;
     private final SecurityContextRepository securityContextRepository;
     private final AuthenticationManager authenticationManager;
@@ -43,6 +47,8 @@ public class UserController {
                         request.password()
                 )
         );
+
+		SESSION_AUTHENTICATION_STRATEGY.onAuthentication(auth, httpRequest, httpResponse);
 
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(auth);
