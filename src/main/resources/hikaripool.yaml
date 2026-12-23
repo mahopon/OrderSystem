@@ -1,7 +1,7 @@
 spring:
   datasource:
     hikari:
-      maximum-pool-size: 64
-      minimum-idle: 64
+      maximum-pool-size: 10
+      minimum-idle: 10
       connection-timeout: 10000
       max-lifetime: 1800000
